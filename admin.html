@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Admin - Parallax</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+<style>
+body{
+  margin:0;
+  font-family:'Inter',sans-serif;
+  background:linear-gradient(180deg,#0a0a0a,#050505);
+  color:white;
+}
+
+/* HEADER */
+.header{
+  padding:20px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  background:rgba(0,0,0,0.6);
+  backdrop-filter:blur(10px);
+}
+
+.header h2{
+  margin:0;
+  font-weight:600;
+}
+
+/* CONTAINER */
+.container{
+  padding:25px;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+  gap:20px;
+}
+
+/* CARD */
+.card{
+  background:#111;
+  padding:20px;
+  border-radius:16px;
+  border:1px solid #222;
+  transition:.3s;
+}
+.card:hover{
+  border-color:#00ffcc;
+  transform:translateY(-4px);
+}
+
+/* INPUTS */
+input,select{
+  width:100%;
+  padding:12px;
+  margin-top:10px;
+  border:none;
+  border-radius:10px;
+  background:#0a0a0a;
+  color:white;
+  border:1px solid #222;
+}
+
+/* BOTÕES */
+button{
+  width:100%;
+  padding:12px;
+  margin-top:12px;
+  border:none;
+  border-radius:10px;
+  cursor:pointer;
+  font-weight:600;
+  transition:.3s;
+}
+
+.btn-primary{
+  background:#00ffcc;
+  color:black;
+}
+.btn-primary:hover{
+  opacity:.8;
+}
+
+.btn-danger{
+  background:#ff4444;
+  color:white;
+}
+.btn-danger:hover{
+  opacity:.8;
+}
+
+.btn-dark{
+  background:#222;
+  color:white;
+}
+
+/* PEDIDOS */
+.order{
+  margin-top:10px;
+  padding:10px;
+  border-radius:10px;
+  background:#0a0a0a;
+  border:1px solid #222;
+}
+
+.paid{color:#00ff88;}
+.pending{color:#ff4444;}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+  <h2>Painel Admin</h2>
+  <button class="btn-dark" onclick="logout()">Sair</button>
+</div>
+
+<div class="container">
+
+<!-- CRIAR EVENTO -->
+<div class="card">
+  <h3>Criar Evento</h3>
+  <input type="text" id="eventName" placeholder="Nome do evento">
+  <input type="file" id="cover">
+  <button class="btn-primary" onclick="createEventCustom()">Criar Evento</button>
+</div>
+
+<!-- DELETAR EVENTO -->
+<div class="card">
+  <h3>Deletar Evento</h3>
+  <select id="deleteEventSelect"></select>
+  <button class="btn-danger" onclick="deleteEvent()">Excluir Evento</button>
+</div>
+
+<!-- UPLOAD -->
+<div class="card">
+  <h3>Upload de Fotos</h3>
+
+  <input type="file" id="file">
+
+  <select id="event"></select>
+
+  <select id="photographer">
+    <option value="Miguel">Miguel</option>
+    <option value="Iasmin">Iasmin</option>
+  </select>
+
+  <button class="btn-primary" onclick="upload()">Enviar Foto</button>
+</div>
+
+<!-- PEDIDOS -->
+<div class="card">
+  <h3>Pedidos</h3>
+  <div id="orders"></div>
+</div>
+
+</div>
+
+<script>
+  
+const supabaseClient = supabase.createClient(
+  "https://fpdxmqvigruuzqlxxiac.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZwZHhtcXZpZ3J1dXpxbHh4aWFjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU2MDg5OTEsImV4cCI6MjA5MTE4NDk5MX0.vloVlcXjOjZhaKrWXS9vwvx8o6FCVNYNuXiVPehjdzY"
+);
+
+const ADMINS = [
+  "bernard141200@gmail.com",
+  "mholiveira2303@gmail.com"
+];
+
+// 🔐 PROTEÇÃO
+async function checkAdmin(){
+  const { data:{session} } = await supabaseClient.auth.getSession();
+
+  if(!session || !ADMINS.includes(session.user.email)){
+    alert("Acesso negado");
+    window.location.href="/";
+  }
+}
+checkAdmin();
+
+// 🚪 LOGOUT
+async function logout(){
+  await supabaseClient.auth.signOut();
+  window.location.href="/";
+}
+
+// ================= EVENTOS =================
+async function loadEvents(){
+  const { data } = await supabaseClient.from("events").select("*");
+
+  const eventSelect = document.getElementById("event");
+  const deleteSelect = document.getElementById("deleteEventSelect");
+
+  eventSelect.innerHTML="";
+  deleteSelect.innerHTML="";
+
+  data.forEach(e=>{
+    const opt1 = document.createElement("option");
+    opt1.value = e.id;
+    opt1.innerText = e.name;
+
+    const opt2 = opt1.cloneNode(true);
+
+    eventSelect.appendChild(opt1);
+    deleteSelect.appendChild(opt2);
+  });
+}
+loadEvents();
+
+// ================= CRIAR =================
+async function createEventCustom(){
+  const name = document.getElementById("eventName").value;
+  const file = document.getElementById("cover").files[0];
+
+  if(!name || !file){
+    alert("Preenche tudo");
+    return;
+  }
+
+  const fileName = "cover_" + Date.now();
+
+  await supabaseClient.storage.from("photos").upload(fileName,file);
+
+  const { data } = supabaseClient.storage.from("photos").getPublicUrl(fileName);
+
+  await supabaseClient.from("events").insert([{
+    name,
+    cover:data.publicUrl
+  }]);
+
+  alert("Evento criado 🚀");
+  loadEvents();
+}
+
+// ================= DELETE =================
+async function deleteEvent(){
+  const eventId = document.getElementById("deleteEventSelect").value;
+
+  if(!eventId) return alert("Seleciona evento");
+
+  if(!confirm("Excluir tudo?")) return;
+
+  const { data: photos } = await supabaseClient
+    .from("photos")
+    .select("*")
+    .eq("event_id", eventId);
+
+  const files = photos.map(p=>p.url.split("/").pop());
+
+  if(files.length){
+    await supabaseClient.storage.from("photos").remove(files);
+  }
+
+  await supabaseClient.from("photos").delete().eq("event_id", eventId);
+  await supabaseClient.from("events").delete().eq("id", eventId);
+
+  alert("Deletado 🔥");
+  loadEvents();
+}
+
+// ================= UPLOAD =================
+async function upload(){
+  const file = document.getElementById("file").files[0];
+  const eventId = document.getElementById("event").value;
+  const photographer = document.getElementById("photographer").value;
+
+  if(!file) return alert("Seleciona foto");
+
+  const fileName = Date.now()+"_"+file.name;
+
+  await supabaseClient.storage.from("photos").upload(fileName,file);
+
+  const { data } = supabaseClient.storage.from("photos").getPublicUrl(fileName);
+
+  await supabaseClient.from("photos").insert([{
+    url:data.publicUrl,
+    event_id:eventId,
+    photographer
+  }]);
+
+  alert("Foto enviada 🚀");
+}
+
+// ================= PEDIDOS =================
+async function loadOrders(){
+  const { data } = await supabaseClient
+    .from("orders")
+    .select("*")
+    .order("created_at",{ascending:false});
+
+  const container = document.getElementById("orders");
+  container.innerHTML="";
+
+  data.forEach(o=>{
+    const div=document.createElement("div");
+    div.className="order";
+
+    div.innerHTML=`
+  <b>ID:</b> ${o.id}<br>
+  <b>Total:</b> R$ ${o.total}<br>
+  <span class="${o.paid?"paid":"pending"}">
+    ${o.paid?"Pago":"Pendente"}
+  </span>
+  ${!o.paid ? `<button onclick="markAsPaid(${o.id})">Marcar como pago</button>` : ""}
+`;
+    
+    container.appendChild(div);
+  });
+}
+loadOrders();
+
+async function markAsPaid(id) {
+  await supabaseClient
+  .from("orders")
+  .update({paid:true})
+  .eq("id", id);
+
+  alert("Pagamento confirmado ");
+  loadOrders();
+  
+}
+</script>
+
+</body>
+</html>
